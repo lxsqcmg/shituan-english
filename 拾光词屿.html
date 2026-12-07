@@ -427,6 +427,8 @@ ul{margin:0;padding:0;list-style:none}
 .book .spine{width:52px;height:66px;border-radius:8px;display:grid;place-items:center;font-size:10px;letter-spacing:.16em;color:#fff;flex:0 0 auto}
 .book .spine.h{background:linear-gradient(150deg,#4a6a8b,#2c4a6e)}
 .book .spine.i{background:linear-gradient(150deg,#8b93c4,#5a6194)}
+.book .spine.c{background:linear-gradient(150deg,#7aa38b,#3f6b52)}
+.book .spine.u{background:linear-gradient(150deg,#c49668,#8f5d33)}
 .book b{font-size:13.5px;display:block}
 .book .m{display:block;font-size:11.5px;color:var(--ink3);margin-top:4px}
 .book .bar{display:block;margin-top:8px;height:4px}
@@ -1266,13 +1268,19 @@ const $ = (s, r=document) => r.querySelector(s);
 const cur = () => MEMBERS.find(m=>m.id===S.member) || MEMBERS[2];
 const pad = n => String(n).padStart(2,'0');
 function shuffle(a){ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
-/* 词书池：高中必备 = 内置 125 词；IELTS 词书 = 四六级 + 大学英语（去重） */
-const IELTS_POOL = (()=>{
-  const seen = new Set(), out = [];
-  CET.concat(COLLEGE).forEach(w=>{ if(!seen.has(w[0])){ seen.add(w[0]); out.push(w); } });
-  return out;
-})();
-function pool(){ return S.book === "ielts" ? IELTS_POOL : VOCAB; }
+/* ---------- 词书：四本并排（高中 / 四六级 / 大学 / 雅思） ---------- */
+const uniq = (arr) => { const seen = new Set(), out = []; arr.forEach(w => { if(!seen.has(w[0])){ seen.add(w[0]); out.push(w); } }); return out; };
+const CET_POOL = uniq(CET);
+const COLLEGE_POOL = uniq(COLLEGE);
+const IELTS_POOL = uniq(CET.concat(COLLEGE));
+const BOOKS = {
+  gaokao:  { name:"高中必备",       spine:"高中",  cls:"h", total:3108, words:VOCAB },
+  cet:     { name:"四六级英语",     spine:"四六级", cls:"c", total:4500, words:CET_POOL },
+  college: { name:"大学英语",       spine:"大学",  cls:"u", total:2600, words:COLLEGE_POOL },
+  ielts:   { name:"IELTS 雅思词汇", spine:"IELTS", cls:"i", total:6000, words:IELTS_POOL }
+};
+function bookOf(){ return BOOKS[S.book] || BOOKS.gaokao; }
+function pool(){ return bookOf().words; }
 function newSession(n=20){
   const bank = pool();
   const picked = shuffle(bank).slice(0, Math.min(n, bank.length));
@@ -1354,9 +1362,9 @@ function viewHome(){
         <aside class="rail">
           <div class="card">
             <h3>今日学习计划</h3>
-            <p class="sub">高中必备 · 3,108 条学习卡</p>
+            <p class="sub">${bookOf().name} · ${bookOf().total.toLocaleString()} 条学习卡</p>
             <div class="quick">
-              <button data-act="go" data-view="archive">双词书</button>
+              <button data-act="go" data-view="archive">四本词书</button>
               <button data-act="go" data-view="archive">学习档案</button>
               <button data-act="go" data-view="room">米爆小屋</button>
             </div>
@@ -1368,7 +1376,7 @@ function viewHome(){
             </div>
             <div class="plan-btns" style="margin-top:10px">
               <button class="btn sm" style="flex:1" data-act="wrong">错题本 ${S.wrongList.length}</button>
-              <button class="btn sm" style="flex:1" data-act="go" data-view="archive">高中必备词库 ›</button>
+              <button class="btn sm" style="flex:1" data-act="go" data-view="archive">${bookOf().name}词库 ›</button>
             </div>
           </div>
 
@@ -1432,7 +1440,7 @@ function viewStudy(){
     <div class="study-card">
       <div class="study-head">
         <button class="back" data-act="go" data-view="home">‹ 返回</button>
-        <span class="mid">${S.book==='gaokao'?'高中必备':'IELTS 雅思词汇'}</span>
+        <span class="mid">${bookOf().name}</span>
         <span class="idx">${S.qi+1} / ${S.session.length}</span>
       </div>
       <div class="study-bar"><i style="width:${pct}%"></i></div>
@@ -1700,26 +1708,22 @@ function viewArchive(){
         <button class="btn sm" data-act="changeBook">换本词书</button>
       </div>
       <div class="books">
-        <div class="book ${g?'on':''}" data-act="pickBook" data-b="gaokao">
-          <span class="spine h">高中</span>
+        ${Object.entries(BOOKS).map(([k,b])=>{
+          const on = k===S.book;
+          const got = on ? S.learned : 0;
+          const fix = on ? S.wrongList.length : 0;
+          return `<div class="book ${on?"on":""}" data-act="pickBook" data-b="${k}">
+          <span class="spine ${b.cls}">${b.spine}</span>
           <span style="flex:1">
-            <b>高中必备</b>
-            <span class="m">${gaokao.got} / ${gaokao.all.toLocaleString()} 词已掌握 · ${g?'当前词书':'可切换'}</span>
-            <span class="bar"><i style="width:${Math.min(100,gaokao.got/gaokao.all*100*8)}%"></i></span>
-            <span class="tail">待复习 ${gaokao.due} · 待巩固 ${gaokao.fix}</span>
+            <b>${b.name}</b>
+            <span class="m">${got} / ${b.total.toLocaleString()} 词已掌握 · ${on?"当前词书":"可切换"}</span>
+            <span class="bar"><i style="width:${Math.min(100,got/b.total*100*8)}%"></i></span>
+            <span class="tail">待复习 0 · 待巩固 ${fix}</span>
           </span>
-        </div>
-        <div class="book ${g?'':'on'}" data-act="pickBook" data-b="ielts">
-          <span class="spine i">IELTS</span>
-          <span style="flex:1">
-            <b>IELTS 雅思词汇</b>
-            <span class="m">${ielts.got} / ${ielts.all.toLocaleString()} 词已掌握</span>
-            <span class="bar"><i style="width:${Math.min(100,ielts.got/ielts.all*100*8)}%"></i></span>
-            <span class="tail">待复习 ${ielts.due} · 待巩固 ${ielts.fix}</span>
-          </span>
-        </div>
+        </div>`;
+        }).join("")}
       </div>
-      <p class="tiny muted" style="margin-top:14px">两书共享已掌握 41 个不同词</p>
+      <p class="tiny muted" style="margin-top:14px">四本词书共享已掌握 ${S.learned} 个不同词</p>
       <div class="plan-foot">
         <span class="txt">今日新词　<b style="color:#20344a">${S.todayNew} / ${S.target}</b></span>
         <span class="btns">
@@ -1977,8 +1981,10 @@ document.addEventListener('click', (e)=>{
     return;
   }
   if(act === 'changeBook' || act === 'pickBook'){
-    const b = act === 'pickBook' ? el.dataset.b : (S.book==='gaokao'?'ielts':'gaokao');
-    S.book = b; S.session = null; S.qi = 0; S.picked = null; save(); route(); toast(b==='gaokao'?'已切换到 高中必备':'已切换到 IELTS 雅思词汇');
+    const keys = Object.keys(BOOKS);
+    const b = act === 'pickBook' ? el.dataset.b : keys[(keys.indexOf(S.book)+1) % keys.length];
+    if(!BOOKS[b]) return;
+    S.book = b; S.session = null; S.qi = 0; S.picked = null; save(); route(); toast('已切换到 ' + BOOKS[b].name);
     return;
   }
   if(act === 'detail'){ S.detail = !S.detail; save(); route(); return; }
